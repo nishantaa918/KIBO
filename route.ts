@@ -1,105 +1,55 @@
-import { and, eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
-import { db } from "@/db";
-import { subjects } from "@/db/schema";
 import {
-  ensureProfileSeeded,
-  getFullCompanionSnapshot,
-} from "@/lib/kibo/server-service";
+  answerBattle,
+  getBattleView,
+  getSimplerExplanation,
+} from "@/lib/kibo2/brain-service";
+import {
+  HttpError,
+  errorResponse,
+  readJsonObject,
+  requireEnum,
+  requireInt,
+} from "@/lib/kibo2/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest) {
+type RouteContext = { params: Promise<{ id: string }> };
+
+async function parseId(ctx: RouteContext): Promise<number> {
+  const { id } = await ctx.params;
+  return requireInt(id, "Battle id", 1, 2_147_483_647);
+}
+
+export async function GET(_req: NextRequest, ctx: RouteContext) {
   try {
-    const profile = await ensureProfileSeeded();
-    const body = await req.json();
-    const name = String(body?.name ?? "").trim().slice(0, 40);
-    if (!name) {
-      return Response.json({ error: "Subject name is required." }, { status: 400 });
+    const battleId = await parseId(ctx);
+    return Response.json({ battle: await getBattleView(battleId) });
+  } catch (err) {
+    return errorResponse(err, "Could not load the battle.");
+  }
+}
+
+export async function POST(req: NextRequest, ctx: RouteContext) {
+  try {
+    const battleId = await parseId(ctx);
+    const body = await readJsonObject(req);
+    const action = requireEnum(body.action, "Action", ["answer", "simpler"] as const);
+
+    if (action === "simpler") {
+      return Response.json(await getSimplerExplanation(battleId));
     }
 
-    await db.insert(subjects).values({
-      profileId: profile.id,
-      name,
-      color: String(body?.color ?? "#3A7D5C"),
-      icon: String(body?.icon ?? "book"),
-      weeklyTargetMinutes: Math.max(
-        15,
-        Math.min(600, Number(body?.weeklyTargetMinutes ?? 90))
-      ),
-      isActive: true,
+    const choice = requireInt(body.choice, "Choice", 0, 3);
+    if (body.usedSimpler !== undefined && typeof body.usedSimpler !== "boolean") {
+      throw new HttpError(400, "usedSimpler must be true or false.");
+    }
+    const outcome = await answerBattle(battleId, {
+      choice,
+      usedSimpler: body.usedSimpler === true,
     });
-
-    const snapshot = await getFullCompanionSnapshot();
-    return Response.json({ snapshot });
+    return Response.json(outcome);
   } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : "Failed to create subject" },
-      { status: 400 }
-    );
-  }
-}
-
-export async function PATCH(req: NextRequest) {
-  try {
-    const profile = await ensureProfileSeeded();
-    const body = await req.json();
-    const id = Number(body?.id);
-    if (!Number.isFinite(id)) {
-      return Response.json({ error: "Subject id is required." }, { status: 400 });
-    }
-
-    const updates: Partial<typeof subjects.$inferInsert> = {};
-    if (body?.name !== undefined && String(body.name).trim()) {
-      updates.name = String(body.name).trim().slice(0, 40);
-    }
-    if (body?.color !== undefined) {
-      updates.color = String(body.color);
-    }
-    if (body?.weeklyTargetMinutes !== undefined) {
-      updates.weeklyTargetMinutes = Math.max(
-        15,
-        Math.min(600, Number(body.weeklyTargetMinutes))
-      );
-    }
-    if (body?.isActive !== undefined) {
-      updates.isActive = Boolean(body.isActive);
-    }
-
-    await db
-      .update(subjects)
-      .set(updates)
-      .where(and(eq(subjects.id, id), eq(subjects.profileId, profile.id)));
-
-    const snapshot = await getFullCompanionSnapshot();
-    return Response.json({ snapshot });
-  } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : "Failed to update subject" },
-      { status: 400 }
-    );
-  }
-}
-
-export async function DELETE(req: NextRequest) {
-  try {
-    const profile = await ensureProfileSeeded();
-    const { searchParams } = new URL(req.url);
-    const id = Number(searchParams.get("id"));
-    if (!Number.isFinite(id)) {
-      return Response.json({ error: "Subject id is required." }, { status: 400 });
-    }
-
-    await db
-      .delete(subjects)
-      .where(and(eq(subjects.id, id), eq(subjects.profileId, profile.id)));
-
-    const snapshot = await getFullCompanionSnapshot();
-    return Response.json({ snapshot });
-  } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : "Failed to remove subject" },
-      { status: 400 }
-    );
+    return errorResponse(err, "Could not submit the answer.");
   }
 }
