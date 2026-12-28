@@ -1,96 +1,199 @@
-export type SubjectKey =
-  | "physics"
-  | "chemistry"
-  | "mathematics"
-  | "biology"
-  | "coding"
-  | "other";
+/**
+ * Client-safe view types for KIBO 2.0. Contains NO database imports so the
+ * browser bundle never pulls in server code.
+ */
 
-export type KiboMood =
-  | "Happy"
-  | "Excited"
-  | "Curious"
-  | "Sleepy"
-  | "Tired"
-  | "Sleeping";
+export type BrainTab =
+  | "home"
+  | "sanctuary"
+  | "study"
+  | "revision"
+  | "battles"
+  | "intelligence"
+  | "arcade"
+  | "world";
 
-export type KiboAction = "pet" | "play" | "treat" | "sleep" | "wake";
+export type ReviewOutcomeView = "again" | "hard" | "good" | "easy";
+export type BattleKindView = "subject_boss" | "revision_drill";
 
-export interface KiboStats {
-  energy: number;
-  happiness: number;
-  sleeping: boolean;
-  mood: KiboMood;
-  lastInteractionAt: string | null;
-  lastFedAt: string | null;
-}
-
-export interface AchievementDef {
-  key: string;
-  title: string;
-  description: string;
-  icon: string;
-}
-
-export interface Achievement extends AchievementDef {
-  unlockedAt: string | null;
-}
-
-export interface DayPoint {
-  date: string;
-  label: string;
-  minutes: number;
-  sessions: number;
-}
-
-export interface SessionRow {
+export interface TopicView {
   id: number;
-  subject: SubjectKey;
-  durationMin: number;
-  elapsedSec: number;
-  completed: boolean;
-  startedAt: string;
-  endedAt: string;
+  subjectName: string;
+  name: string;
+  mastery: number;
+  effectiveMastery: number;
+  selfRating: number;
+  status: "new" | "learning" | "practiced" | "mastered";
+  repetitions: number;
+  lapses: number;
+  intervalDays: number;
+  nextReviewAt: string | null;
+  lastReviewedAt: string | null;
+  studyMinutes: number;
+  overdueDays: number;
+  isDue: boolean;
+  needsSimpler: boolean;
+  simplerExplanation: string | null;
 }
 
-export interface SubjectTotals {
-  minutes: number;
-  sessions: number;
+export interface QueueItemView {
+  topicId: number;
+  name: string;
+  subjectName: string;
+  effectiveMastery: number;
+  overdueDays: number;
 }
 
-export interface LevelInfo {
-  level: number;
+export interface SubjectProgressView {
+  subjectName: string;
+  color: string;
+  topicCount: number;
+  masteredCount: number;
+  averageMastery: number;
+  dueCount: number;
+  battlesPlayed: number;
+  battlesWon: number;
+  winRate: number | null;
+  lastStudied: string | null;
+}
+
+export interface RecommendationView {
+  id: string;
+  kind: "revise" | "simpler" | "study" | "battle" | "new_topic" | "break";
   title: string;
-  xp: number;
-  intoLevel: number;
-  needForNext: number;
-  progress: number;
+  reason: string;
+  subjectName: string | null;
+  topicId: number | null;
+  priority: 1 | 2 | 3;
+  actionLabel: string;
+  tab: BrainTab;
 }
 
-export interface Progress {
-  xp: number;
-  level: LevelInfo;
-  totalSessions: number;
-  totalMinutes: number;
+export interface MilestoneView {
+  id: string;
+  title: string;
+  achieved: boolean;
+  detail: string;
+}
+
+export interface BattleSummaryView {
+  id: number;
+  kind: BattleKindView;
+  subjectName: string;
+  bossName: string;
+  difficulty: number;
+  status: "active" | "won" | "lost";
+  correctCount: number;
+  totalQuestions: number;
+  xpAwarded: number;
+  pointsAwarded: number;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface BattleQuestionView {
+  index: number;
+  prompt: string;
+  options: string[];
+  topic: string;
+  difficulty: number;
+}
+
+export interface BattleReviewItem {
+  questionIndex: number;
+  prompt: string;
+  topic: string;
+  chosen: string | null;
+  correct: boolean;
+  correctAnswer: string;
+  explanation: string;
+  usedSimpler: boolean;
+}
+
+export interface BattleView extends BattleSummaryView {
+  bossHp: number;
+  bossMaxHp: number;
+  playerHp: number;
+  playerMaxHp: number;
+  currentIndex: number;
+  currentAttempts: number;
+  currentQuestion: BattleQuestionView | null;
+  review: BattleReviewItem[];
+}
+
+export interface BattleResultView {
+  correct: boolean;
+  advanced: boolean;
+  revealed: boolean;
+  hint: string | null;
+  explanation: string | null;
+  simpler: string | null;
+  correctAnswer: string | null;
+}
+
+export interface ReviewHistoryView {
+  id: number;
+  topicName: string;
+  subjectName: string;
+  outcome: string;
+  source: string;
+  reviewedAt: string;
+  masteryDelta: number;
+}
+
+export interface KiboStatusView {
+  mood: string;
+  line: string;
+  tone: "rest" | "hopeful" | "proud" | "curious" | "calm";
+}
+
+export interface WorldLocationView {
+  id: string;
+  name: string;
+  description: string;
+  unlocked: boolean;
+  unlockHint: string;
+  wall: string;
+  floor: string;
+  accent: string;
+}
+
+export interface AccessoryView {
+  id: string;
+  name: string;
+  description: string;
+  unlocked: boolean;
+  unlockHint: string;
+}
+
+export interface WorldView {
+  currentLocation: string;
+  equippedAccessory: string | null;
+  scarfColor: string;
+  scarfColors: string[];
+  locations: WorldLocationView[];
+  accessories: AccessoryView[];
+}
+
+export interface BrainSnapshot {
+  generatedAt: string;
+  topics: TopicView[];
+  reviewQueue: QueueItemView[];
+  dueCount: number;
+  overdueCount: number;
+  subjectProgress: SubjectProgressView[];
+  recommendations: RecommendationView[];
+  milestones: MilestoneView[];
+  battles: BattleSummaryView[];
+  battleableSubjects: string[];
+  reviewHistory: ReviewHistoryView[];
+  kiboStatus: KiboStatusView;
   todayMinutes: number;
-  todaySessions: number;
-  streak: number;
-  bestStreak: number;
-  history: DayPoint[];
-  subjects: Record<SubjectKey, SubjectTotals>;
-  achievements: Achievement[];
-  recent: SessionRow[];
-  kibo: KiboStats;
+  suggestBreak: boolean;
+  world: WorldView;
 }
 
-export interface SessionResult {
-  progress: Progress;
-  unlocked: AchievementDef[];
-  leveledUp: boolean;
-}
-
-export interface InteractResult {
-  kibo: KiboStats;
-  tired: boolean;
-  full: boolean;
-}
+export type ApiCall = <T = unknown>(
+  path: string,
+  options?: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown }
+) => Promise<T>;
