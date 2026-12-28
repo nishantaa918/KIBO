@@ -61,8 +61,13 @@ import {
   type PersonalityProfile,
 } from "./personality";
 
-const TOKEN_SECRET =
-  process.env.KIBO_TOKEN_SECRET || "kibo-companion-hmac-secret-v1";
+const TOKEN_SECRET = process.env.KIBO_TOKEN_SECRET;
+const SIGNING_SECRET =
+  TOKEN_SECRET || "kibo-local-development-only-secret";
+
+if (process.env.NODE_ENV === "production" && !TOKEN_SECRET) {
+  throw new Error("KIBO_TOKEN_SECRET is required in production.");
+}
 
 export interface FullCompanionSnapshot {
   profile: CompanionProfile;
