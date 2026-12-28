@@ -59,7 +59,12 @@ jobs:
           cat /tmp/kibo-next.log
           exit 1
       - name: Run KIBO companion API end-to-end tests
-        run: npx tsx tests/kibo-e2e.ts
+        run: |
+          if ! npx tsx tests/kibo-e2e.ts; then
+            echo '--- Next.js server log ---'
+            cat /tmp/kibo-next.log
+            exit 1
+          fi
       - name: Run KIBO 2.0 learning-brain end-to-end seed phase
         run: npx tsx tests/kibo2-e2e.ts seed
       - name: Restart server and verify persistence
