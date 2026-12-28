@@ -97,7 +97,7 @@ export function createSignedGameToken(
   const issuedAt = Date.now();
   const payload = `${nonce}.${gameType}.${difficulty}.${issuedAt}`;
   const sig = crypto
-    .createHmac("sha256", TOKEN_SECRET)
+    .createHmac("sha256", SIGNING_SECRET)
     .update(payload)
     .digest("hex");
   return `${payload}.${sig}`;
@@ -118,7 +118,7 @@ export function verifySignedGameToken(
   if (Date.now() - issuedAt > 2 * 60 * 60 * 1000) return false;
   const payload = `${nonce}.${tType}.${tDiff}.${issuedAtStr}`;
   const expectedSig = crypto
-    .createHmac("sha256", TOKEN_SECRET)
+    .createHmac("sha256", SIGNING_SECRET)
     .update(payload)
     .digest("hex");
   try {
