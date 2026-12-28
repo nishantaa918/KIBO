@@ -45,6 +45,7 @@ async function run() {
     }),
   });
   assert.equal(patched.ok, true);
+  console.log("PATCH response profile:", JSON.stringify(patched.data.profile));
   assert.equal(patched.data.profile.nickname, "Jordan");
   assert.equal(patched.data.profile.theme, "dark");
   assert.equal(patched.data.profile.environmentState.weather, "rain");

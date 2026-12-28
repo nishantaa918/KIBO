@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, desc, eq, lte } from "drizzle-orm";
+import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   achievements,
@@ -61,8 +61,13 @@ import {
   type PersonalityProfile,
 } from "./personality";
 
-const TOKEN_SECRET =
-  process.env.KIBO_TOKEN_SECRET || "kibo-companion-hmac-secret-v1";
+const TOKEN_SECRET = process.env.KIBO_TOKEN_SECRET;
+const SIGNING_SECRET =
+  TOKEN_SECRET || "kibo-local-development-only-secret";
+
+if (process.env.NODE_ENV === "production" && !TOKEN_SECRET) {
+  throw new Error("KIBO_TOKEN_SECRET is required in production.");
+}
 
 export interface FullCompanionSnapshot {
   profile: CompanionProfile;
@@ -92,7 +97,7 @@ export function createSignedGameToken(
   const issuedAt = Date.now();
   const payload = `${nonce}.${gameType}.${difficulty}.${issuedAt}`;
   const sig = crypto
-    .createHmac("sha256", TOKEN_SECRET)
+    .createHmac("sha256", SIGNING_SECRET)
     .update(payload)
     .digest("hex");
   return `${payload}.${sig}`;
@@ -113,7 +118,7 @@ export function verifySignedGameToken(
   if (Date.now() - issuedAt > 2 * 60 * 60 * 1000) return false;
   const payload = `${nonce}.${tType}.${tDiff}.${issuedAtStr}`;
   const expectedSig = crypto
-    .createHmac("sha256", TOKEN_SECRET)
+    .createHmac("sha256", SIGNING_SECRET)
     .update(payload)
     .digest("hex");
   try {
@@ -169,14 +174,17 @@ async function createNotificationIfAllowed(
 }
 
 export async function ensureProfileSeeded(): Promise<CompanionProfile> {
-  const existing = await db.select().from(companionProfiles).limit(1);
-  if (existing.length > 0) {
-    return existing[0];
-  }
+  // The private beta has one canonical profile. Serialize first-run creation so
+  // simultaneous SSR/API requests cannot seed two profiles for the same owner.
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(731904221)`);
 
-  return await db.transaction(async (tx) => {
-    const checkAgain = await tx.select().from(companionProfiles).limit(1);
-    if (checkAgain.length > 0) return checkAgain[0];
+    const existing = await tx
+      .select()
+      .from(companionProfiles)
+      .orderBy(asc(companionProfiles.id))
+      .limit(1);
+    if (existing.length > 0) return existing[0];
 
     const [created] = await tx
       .insert(companionProfiles)
@@ -658,7 +666,7 @@ export async function updateCompanionSettings(input: {
     ...(input.notificationSettings ?? {}),
   };
 
-  await db
+  const [updatedProfile] = await db
     .update(companionProfiles)
     .set({
       nickname: nextNickname,
@@ -669,7 +677,19 @@ export async function updateCompanionSettings(input: {
       notificationSettings: nextNotifSettings,
       updatedAt: new Date(),
     })
-    .where(eq(companionProfiles.id, profile.id));
+    .where(eq(companionProfiles.id, profile.id))
+    .returning();
+
+  console.info("Companion settings database update:", {
+    profileId: profile.id,
+    rowUpdated: Boolean(updatedProfile),
+    nicknameUpdated: updatedProfile?.nickname === nextNickname,
+    themeUpdated: updatedProfile?.theme === nextTheme,
+  });
+
+  if (!updatedProfile) {
+    throw new Error("Companion settings update did not match a profile.");
+  }
 
   return getFullCompanionSnapshot();
 }

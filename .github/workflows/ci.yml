@@ -1,0 +1,44 @@
+name: KIBO CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Archive generated lockfile as CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kibo-generated-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+      - name: Type check
+        run: npm run typecheck
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/kibo
+          KIBO_TOKEN_SECRET: ci-only-secret-do-not-use-in-production
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/kibo
+          KIBO_TOKEN_SECRET: ci-only-secret-do-not-use-in-production

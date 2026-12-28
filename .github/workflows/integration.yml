@@ -1,0 +1,90 @@
+name: KIBO integration tests
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  api-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app_db
+      KIBO_TOKEN_SECRET: ci-only-secret-do-not-use-in-production
+      E2E_BASE_URL: http://127.0.0.1:3099
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply database schema
+        run: npx drizzle-kit push --force
+      - name: Build production app
+        run: npm run build
+      - name: Start production server
+        run: |
+          npx next start --hostname 127.0.0.1 --port 3099 > /tmp/kibo-next.log 2>&1 &
+          echo $! > /tmp/kibo-next.pid
+          for i in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:3099/api/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/kibo-next.log
+          exit 1
+      - name: Run KIBO companion API end-to-end tests
+        run: |
+          if ! npx tsx tests/kibo-e2e.ts; then
+            echo '--- Next.js server log ---'
+            cat /tmp/kibo-next.log
+            exit 1
+          fi
+      - name: Run KIBO 2.0 learning-brain end-to-end seed phase
+        run: npx tsx tests/kibo2-e2e.ts seed
+      - name: Restart server and verify persistence
+        run: |
+          kill "$(cat /tmp/kibo-next.pid)"
+          for i in $(seq 1 20); do
+            if ! kill -0 "$(cat /tmp/kibo-next.pid)" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          npx next start --hostname 127.0.0.1 --port 3099 > /tmp/kibo-next-restarted.log 2>&1 &
+          echo $! > /tmp/kibo-next.pid
+          for i in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:3099/api/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/kibo-next-restarted.log
+          exit 1
+      - name: Verify KIBO 2.0 persistence after restart
+        run: npx tsx tests/kibo2-e2e.ts verify
+      - name: Verify full boss victory and reward integrity
+        run: npx tsx tests/kibo2-win-path.ts
