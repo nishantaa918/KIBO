@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, desc, eq, lte } from "drizzle-orm";
+import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   achievements,
@@ -174,14 +174,17 @@ async function createNotificationIfAllowed(
 }
 
 export async function ensureProfileSeeded(): Promise<CompanionProfile> {
-  const existing = await db.select().from(companionProfiles).limit(1);
-  if (existing.length > 0) {
-    return existing[0];
-  }
+  // The private beta has one canonical profile. Serialize first-run creation so
+  // simultaneous SSR/API requests cannot seed two profiles for the same owner.
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(731904221)`);
 
-  return await db.transaction(async (tx) => {
-    const checkAgain = await tx.select().from(companionProfiles).limit(1);
-    if (checkAgain.length > 0) return checkAgain[0];
+    const existing = await tx
+      .select()
+      .from(companionProfiles)
+      .orderBy(asc(companionProfiles.id))
+      .limit(1);
+    if (existing.length > 0) return existing[0];
 
     const [created] = await tx
       .insert(companionProfiles)
