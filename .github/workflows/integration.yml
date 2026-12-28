@@ -3,8 +3,6 @@ name: KIBO integration tests
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [fix/restore-project-structure]
 
 permissions:
   contents: read
