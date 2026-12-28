@@ -22,6 +22,7 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
+    console.info("PATCH /api/companion received fields:", Object.keys(body ?? {}));
     const snapshot = await updateCompanionSettings(body ?? {});
     return Response.json(snapshot);
   } catch (err) {
