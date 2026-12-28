@@ -663,7 +663,7 @@ export async function updateCompanionSettings(input: {
     ...(input.notificationSettings ?? {}),
   };
 
-  await db
+  const [updatedProfile] = await db
     .update(companionProfiles)
     .set({
       nickname: nextNickname,
@@ -674,7 +674,19 @@ export async function updateCompanionSettings(input: {
       notificationSettings: nextNotifSettings,
       updatedAt: new Date(),
     })
-    .where(eq(companionProfiles.id, profile.id));
+    .where(eq(companionProfiles.id, profile.id))
+    .returning();
+
+  console.info("Companion settings database update:", {
+    profileId: profile.id,
+    rowUpdated: Boolean(updatedProfile),
+    nicknameUpdated: updatedProfile?.nickname === nextNickname,
+    themeUpdated: updatedProfile?.theme === nextTheme,
+  });
+
+  if (!updatedProfile) {
+    throw new Error("Companion settings update did not match a profile.");
+  }
 
   return getFullCompanionSnapshot();
 }
